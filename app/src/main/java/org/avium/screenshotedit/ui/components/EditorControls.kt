@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2026 The AviumUI Project
+ * Modified for standalone use on LineageOS 24.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -95,6 +96,8 @@ internal val EditorColors = listOf(
 
 @Composable
 internal fun EditorTopBar(
+    hasImage: Boolean,
+    canDelete: Boolean,
     canUndo: Boolean,
     canRedo: Boolean,
     saving: Boolean,
@@ -114,26 +117,28 @@ internal fun EditorTopBar(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) {
+            IconButton(onClick = onClose, enabled = !saving) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
             }
-            FilledTonalIconButton(onClick = onDelete, enabled = !saving) {
-                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.cd_delete))
+            if (canDelete) {
+                FilledTonalIconButton(onClick = onDelete, enabled = !saving) {
+                    Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.cd_delete))
+                }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onUndo, enabled = canUndo) {
+            IconButton(onClick = onUndo, enabled = canUndo && !saving) {
                 Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = stringResource(R.string.cd_undo))
             }
-            IconButton(onClick = onRedo, enabled = canRedo) {
+            IconButton(onClick = onRedo, enabled = canRedo && !saving) {
                 Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = stringResource(R.string.cd_redo))
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onShare, enabled = !saving) {
+            IconButton(onClick = onShare, enabled = hasImage && !saving) {
                 Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.cd_share))
             }
-            FilledIconButton(onClick = onDone, enabled = !saving) {
+            FilledIconButton(onClick = onDone, enabled = hasImage && !saving) {
                 Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.cd_done))
             }
         }

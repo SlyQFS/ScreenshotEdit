@@ -1,11 +1,16 @@
+<!-- Adapted from AviumUI ScreenshotEdit for standalone use on LineageOS 24. -->
 <resources>
-    <string name="app_name">ScreenshotEdit</string>
+    <string name="app_name" translatable="false">ScreenshotEdit</string>
+    <string name="module_description">Dismisses the previous screenshot preview before capture and opens the screenshot editor from SystemUI.</string>
     <string name="share_image">Share image</string>
     <string name="error_load_image">Unable to load image</string>
     <string name="error_save_image">Unable to save image</string>
     <string name="error_share_image">Unable to share image</string>
     <string name="error_delete_image">Unable to delete image</string>
     <string name="saved">Saved</string>
+    <string name="saved_copy">Saved a copy in Pictures/Screenshots</string>
+    <string name="error_restore_image">Could not restore the screenshot in place. A backup was kept.</string>
+    <string name="recovered_copy">Recovered screenshots saved in Pictures/Screenshots</string>
     <string name="import_title">Screenshot editor</string>
     <string name="import_subtitle">Import an image to crop and annotate</string>
     <string name="pick_image">Choose image</string>

@@ -1,11 +1,15 @@
+<!-- Adapted from AviumUI ScreenshotEdit for standalone use on LineageOS 24. -->
 <resources>
-    <string name="app_name">ScreenshotEdit</string>
+    <string name="module_description">截图前隐藏上一张截图预览，并可从系统预览打开截图编辑器。</string>
     <string name="share_image">分享图片</string>
     <string name="error_load_image">无法读取图片</string>
     <string name="error_save_image">无法保存图片</string>
     <string name="error_share_image">无法分享图片</string>
     <string name="error_delete_image">无法删除图片</string>
     <string name="saved">已保存</string>
+    <string name="saved_copy">副本已保存到 Pictures/Screenshots</string>
+    <string name="error_restore_image">无法恢复原始截图，已保留备份。</string>
+    <string name="recovered_copy">已将恢复的截图保存到 Pictures/Screenshots</string>
     <string name="import_title">截图编辑器</string>
     <string name="import_subtitle">导入图片开始裁剪和标注</string>
     <string name="pick_image">选择图片</string>

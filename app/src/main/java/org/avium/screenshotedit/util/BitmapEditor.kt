@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2026 The AviumUI Project
+ * Modified for standalone use on LineageOS 24.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,8 +17,6 @@
 
 package org.avium.screenshotedit.util
 
-import android.content.ContentResolver
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -27,8 +26,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect as AndroidRect
 import android.net.Uri
-import android.os.Environment
-import android.provider.MediaStore
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -78,53 +75,6 @@ fun renderEditedBitmap(source: Bitmap, document: EditorDocument): Bitmap {
         canvas.drawTextMark(text)
     }
     return output
-}
-
-fun writePngToUri(context: Context, bitmap: Bitmap, uri: Uri) {
-    context.contentResolver.openOutputStream(uri, "wt").use { output ->
-        if (output == null || !bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
-            throw IOException("Cannot write image")
-        }
-    }
-}
-
-fun savePngToMediaStore(context: Context, bitmap: Bitmap): Uri {
-    val values = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, "ScreenshotEdit_${System.currentTimeMillis()}.png")
-        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Screenshots")
-        put(MediaStore.Images.Media.IS_PENDING, 1)
-    }
-    val resolver = context.contentResolver
-    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-        ?: throw IOException("Cannot create output image")
-    try {
-        resolver.openOutputStream(uri, "w").use { output ->
-            if (output == null || !bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
-                throw IOException("Cannot save output image")
-            }
-        }
-        values.clear()
-        values.put(MediaStore.Images.Media.IS_PENDING, 0)
-        resolver.update(uri, values, null, null)
-        return uri
-    } catch (error: Throwable) {
-        resolver.delete(uri, null, null)
-        throw error
-    }
-}
-
-fun deleteImageUri(context: Context, uri: Uri): Boolean {
-    return context.contentResolver.delete(uri, null, null) > 0
-}
-
-fun ContentResolver.canOpenForWrite(uri: Uri): Boolean {
-    return try {
-        openOutputStream(uri, "wa")?.close()
-        true
-    } catch (_: Throwable) {
-        false
-    }
 }
 
 private fun Canvas.drawStroke(stroke: StrokeMark) {

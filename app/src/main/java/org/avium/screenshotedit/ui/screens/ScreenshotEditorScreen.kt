@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2026 The AviumUI Project
+ * Modified for standalone use on LineageOS 24.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -21,6 +22,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.MediaStore
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
@@ -49,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.avium.screenshotedit.R
@@ -63,18 +66,20 @@ import org.avium.screenshotedit.ui.components.EditorTopBar
 import org.avium.screenshotedit.ui.components.ErrorBanner
 import org.avium.screenshotedit.ui.components.ImportState
 import org.avium.screenshotedit.ui.components.LoadingState
+import org.avium.screenshotedit.util.RestoreFailedException
+import org.avium.screenshotedit.util.SaveResult
+import org.avium.screenshotedit.util.createShareUri
 import org.avium.screenshotedit.util.decodeBitmap
 import org.avium.screenshotedit.util.deleteImageUri
+import org.avium.screenshotedit.util.exportInterruptedBackups
 import org.avium.screenshotedit.util.renderEditedBitmap
-import org.avium.screenshotedit.util.savePngToMediaStore
-import org.avium.screenshotedit.util.writePngToUri
-import java.io.File
-import java.io.FileOutputStream
+import org.avium.screenshotedit.util.restoreInterruptedSave
+import org.avium.screenshotedit.util.saveEditedPng
 
 @Composable
 fun ScreenshotEditorScreen(
     initialUri: Uri?,
-    isEditIntent: Boolean,
+    isScreenshot: Boolean,
     onClose: () -> Unit,
     onShare: (Uri) -> Unit,
     onDone: () -> Unit
@@ -89,27 +94,38 @@ fun ScreenshotEditorScreen(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    var toast by remember { mutableStateOf<String?>(null) }
     val loadError = stringResource(R.string.error_load_image)
     val saveError = stringResource(R.string.error_save_image)
     val shareError = stringResource(R.string.error_share_image)
     val deleteError = stringResource(R.string.error_delete_image)
     val savedMessage = stringResource(R.string.saved)
+    val savedCopyMessage = stringResource(R.string.saved_copy)
+    val restoreError = stringResource(R.string.error_restore_image)
+    val recoveredMessage = stringResource(R.string.recovered_copy)
+
+    BackHandler(enabled = saving) {}
 
     fun loadUri(uri: Uri, canWrite: Boolean) {
         loading = true
         error = null
         scope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) { decodeBitmap(context, uri) }
-            }.onSuccess { bitmap ->
+            try {
+                val bitmap = withContext(Dispatchers.IO) {
+                    if (canWrite) restoreInterruptedSave(context, uri)
+                    decodeBitmap(context, uri)
+                }
                 loaded = LoadedImage(bitmap, uri, canWrite)
                 history = bitmap.initialHistory()
                 tool = EditorTool.Crop
-            }.onFailure {
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RestoreFailedException) {
+                error = restoreError
+            } catch (_: Exception) {
                 error = loadError
+            } finally {
+                loading = false
             }
-            loading = false
         }
     }
 
@@ -129,89 +145,82 @@ fun ScreenshotEditorScreen(
 
     LaunchedEffect(initialUri) {
         if (initialUri != null && loaded == null) {
-            loadUri(initialUri, canWrite = isEditIntent)
+            loadUri(initialUri, canWrite = isScreenshot)
+        } else if (initialUri == null) {
+            try {
+                if (withContext(Dispatchers.IO) { exportInterruptedBackups(context) }) {
+                    Toast.makeText(context, recoveredMessage, Toast.LENGTH_LONG).show()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = restoreError
+            }
         }
     }
 
-    LaunchedEffect(toast) {
-        val value = toast ?: return@LaunchedEffect
-        Toast.makeText(context, value, Toast.LENGTH_SHORT).show()
-        toast = null
-    }
-
-    fun saveResult(closeAfter: Boolean) {
+    fun saveResult() {
+        if (saving) return
         val image = loaded ?: return
         val document = history?.current ?: return
         saving = true
+        error = null
         scope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
+            try {
+                val result = withContext(Dispatchers.IO) {
                     val output = renderEditedBitmap(image.bitmap, document)
-                    val uri = image.sourceUri
-                    val savedUri = if (uri != null && image.canWriteSource) {
-                        runCatching {
-                            writePngToUri(context, output, uri)
-                            uri
-                        }.getOrElse {
-                            savePngToMediaStore(context, output)
-                        }
-                    } else {
-                        savePngToMediaStore(context, output)
+                    try {
+                        saveEditedPng(context, output, image.sourceUri.takeIf { image.canWriteSource })
+                    } finally {
+                        output.recycle()
                     }
-                    if (uri != null && uri != savedUri) {
-                        deleteImageUri(context, uri)
-                    }
-                    savedUri
                 }
-            }
-            saving = false
-            result.onSuccess {
-                toast = savedMessage
-                if (closeAfter) onDone()
-            }.onFailure {
+                val message = if (result == SaveResult.COPY) savedCopyMessage else savedMessage
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                onDone()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RestoreFailedException) {
+                error = restoreError
+            } catch (_: Exception) {
                 error = saveError
+            } finally {
+                saving = false
             }
         }
     }
 
     fun shareResult() {
+        if (saving) return
         val image = loaded ?: return
         val document = history?.current ?: return
         saving = true
+        error = null
         scope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
+            try {
+                val uri = withContext(Dispatchers.IO) {
                     val output = renderEditedBitmap(image.bitmap, document)
-                    val file = File(context.cacheDir, "shared_edit_${System.currentTimeMillis()}.png")
-                    FileOutputStream(file).use { outputStream ->
-                        if (!output.compress(Bitmap.CompressFormat.PNG, 100, outputStream)) {
-                            error("Cannot write share image")
-                        }
+                    try {
+                        createShareUri(context, output)
+                    } finally {
+                        output.recycle()
                     }
-                    androidx.core.content.FileProvider.getUriForFile(
-                        context,
-                        "${context.packageName}.fileprovider",
-                        file
-                    )
                 }
-            }
-            saving = false
-            result.onSuccess(onShare).onFailure {
+                onShare(uri)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
                 error = shareError
+            } finally {
+                saving = false
             }
         }
     }
 
     fun deleteCurrentImage() {
-        val image = loaded
-        val uri = image?.sourceUri
-        if (uri == null) {
-            loaded = null
-            history = null
-            error = null
-            onClose()
-            return
-        }
+        if (saving) return
+        val image = loaded?.takeIf { it.canWriteSource } ?: return
+        val uri = image.sourceUri ?: return
         saving = true
         scope.launch {
             val deleted = runCatching {
@@ -248,6 +257,8 @@ fun ScreenshotEditorScreen(
         contentWindowInsets = WindowInsets(0),
         topBar = {
             EditorTopBar(
+                hasImage = loaded != null,
+                canDelete = loaded?.canWriteSource == true,
                 canUndo = history?.undo?.isNotEmpty() == true,
                 canRedo = history?.redo?.isNotEmpty() == true,
                 saving = saving,
@@ -256,7 +267,7 @@ fun ScreenshotEditorScreen(
                 onUndo = { history = history?.undo() },
                 onRedo = { history = history?.redo() },
                 onShare = { shareResult() },
-                onDone = { saveResult(closeAfter = true) }
+                onDone = ::saveResult
             )
         },
         bottomBar = {

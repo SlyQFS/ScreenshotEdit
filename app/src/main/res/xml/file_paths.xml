@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Adapted from AviumUI ScreenshotEdit for standalone use on LineageOS 24. -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path
         name="shared_edits"
-        path="." />
+        path="shared/" />
 </paths>

@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2026 The AviumUI Project
+ * Modified for standalone use on LineageOS 24.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,9 +17,12 @@
 
 package org.avium.screenshotedit
 
+import android.content.ClipData
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -29,11 +33,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val source = intent.data?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
+        val isScreenshot = intent.action == Intent.ACTION_EDIT &&
+            intent.getStringExtra(EditorContract.EDIT_SOURCE) == EditorContract.SCREENSHOT &&
+            intent.type == "image/png" && source?.authority == MediaStore.AUTHORITY
         setContent {
             ScreenshotEditTheme {
                 ScreenshotEditorScreen(
-                    initialUri = intent.data,
-                    isEditIntent = intent.action == Intent.ACTION_EDIT,
+                    initialUri = source,
+                    isScreenshot = isScreenshot,
                     onClose = { finish() },
                     onShare = { uri -> shareImage(uri) },
                     onDone = {
@@ -49,6 +57,7 @@ class MainActivity : ComponentActivity() {
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri("Screenshot", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(shareIntent, getString(R.string.share_image)))
